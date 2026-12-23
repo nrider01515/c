@@ -1,0 +1,22 @@
+# Packet captures and logs (large / machine-specific)
+*.pcap
+*.pcapng
+*.log
+results.csv
+shodan_report.csv
+report_*.csv
+
+# VM disks
+*.vdi
+*.vmdk
+
+# Python
+__pycache__/
+*.pyc
+.venv/
+venv/
+
+# Secrets — never commit API keys
+*.key
+.env
+secrets*

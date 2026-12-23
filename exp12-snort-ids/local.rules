@@ -1,0 +1,14 @@
+# Experiment 12 - Snort 3 custom IDS rule
+# Alerts when the same source sends more than 5 ICMP echo requests
+# to 127.0.0.1 within 10 seconds.
+#
+# Validate:  sudo snort -T -c <snort.lua> -R local.rules
+# Run:       sudo snort -c <snort.lua> -R local.rules -i lo -A alert_fast
+
+alert icmp any any -> 127.0.0.1 any (
+    msg:"IDS Lab - Repeated ICMP echo requests";
+    itype:8;
+    detection_filter:track by_src, count 5, seconds 10;
+    sid:1000001;
+    rev:1;
+)
