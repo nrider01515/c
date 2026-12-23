@@ -1,0 +1,38 @@
+Experiment 6 — Slowloris DoS on local Apache
+
+
+
+Goal: Show how a low-bandwidth, application-layer DoS exhausts a web server’s connection pool by holding many half-open connections, run entirely against 127.0.0.1.
+
+How Slowloris works
+
+Instead of flooding with volume, it opens many connections and sends partial HTTP headers slowly (periodic keep-alive lines). The server keeps each connection open waiting for the request to finish; eventually its worker pool is full and real users can’t connect. Effective even from one machine — because it’s about holding connections, not bandwidth.
+
+Steps
+
+1. Install Python 3, Git, Apache2, Wireshark.
+2. Start Apache; open http://127.0.0.1 — the welcome page should load (baseline).
+3. Start Wireshark on lo with filter:
+
+   ip.addr == 127.0.0.1 && tcp.port == 80
+4. Run Slowloris:
+
+   python3 slowloris.py 127.0.0.1 -s 10
+5. While it runs, watch the terminal (socket count climbing, keep-alive headers) and refresh the Apache page — it goes slow / unavailable.
+6. Stop with Ctrl+C; reload the page — it recovers.
+
+What you should see
+
+- Terminal: “attacking 127.0.0.1”, sockets created, keep-alives sent.
+- Wireshark: loopback traffic on port 80, some HTTP 400 responses and TCP close/reset packets.
+- Browser: page stalls during the attack, normal after you stop.
+
+Fixes
+
+- Page never slows: raise socket count (-s), and make sure Apache uses a worker model with a limited pool; a tiny MaxRequestWorkers makes the effect obvious.
+- slowloris.py missing: pip install slowloris or clone the GitHub repo.
+
+Viva points
+
+- DoS vs DDoS: one source vs many coordinated sources.
+- Mitigations: per-IP connection limits, connection timeouts (mod_reqtimeout, mod_qos), and a reverse proxy / load balancer that buffers full requests before passing them on.

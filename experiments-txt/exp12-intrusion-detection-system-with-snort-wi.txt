@@ -1,0 +1,64 @@
+Experiment 12 — Intrusion Detection System with Snort + Wireshark
+
+
+
+Goal: Build a simple network IDS with Snort 3, write a custom rule that alerts on repeated ICMP pings, generate traffic to trip it, and verify the alerts against the packets in Wireshark.
+
+Setup
+
+sudo apt update && sudo apt install snort wireshark tcpdump -y
+snort -V              # confirm Snort 3
+ip -brief address     # pick the loopback interface lo (127.0.0.1)
+
+The custom rule
+
+Create ~/ids-lab/local.rules:
+
+alert icmp any any -> 127.0.0.1 any (
+  msg:"IDS Lab - Repeated ICMP echo requests";
+  itype:8;
+  detection_filter:track by_src, count 5, seconds 10;
+  sid:1000001;
+  rev:1;
+)
+
+Read it like a sentence: alert on ICMP echo requests (itype:8) to 127.0.0.1 when the same source (track by_src) sends more than 5 (count 5) within 10 seconds (seconds 10); sid:1000001 is its unique ID, rev:1 its version.
+
+Run it (three terminals)
+
+# Validate config + rule
+CONF=$(find /etc /usr/local/etc -name snort.lua 2>/dev/null | head -n 1)
+sudo snort -T -c "$CONF" -R "$PWD/local.rules"      # expect "successfully validated"
+
+# T1: Snort in IDS mode on lo
+sudo snort -c "$CONF" -R "$PWD/local.rules" -i lo -A alert_fast
+
+# T2: capture ICMP
+sudo tcpdump -i lo -nn -U -w ids-test.pcap icmp
+
+# T3: normal traffic (within threshold) then, after the window clears, a burst
+ping -c 5 -i 0.5 127.0.0.1
+sleep 12
+ping -c 8 -i 0.5 127.0.0.1
+
+Stop Snort + tcpdump (Ctrl+C) and open the capture: wireshark ~/ids-lab/ids-test.pcap, filtering icmp, icmp.type == 8 (requests), icmp.type == 0 (replies).
+
+Expected result
+
+|  | Normal (5) | Repeated (8) |
+| Threshold (5 / 10 s) exceeded? | No | Yes |
+| Snort alerts | 0 | 3 |
+
+The alert looks like [1:1000001:1] IDS Lab - Repeated ICMP echo requests {ICMP} 127.0.0.1 -> 127.0.0.1. With a threshold of 5, alerts fire from the 6th matching request — so 8 requests → 3 alerts. The first alert’s timestamp lines up with the 6th echo request in Wireshark.
+
+Fixes
+
+- No codec / wrong interface: make sure you pass -i lo and itype:8 matches your Snort 3 syntax.
+- Config won’t validate: snort.lua path differs by install — use the find command above to locate it.
+- Alerts fire on the first 5 too: you didn’t wait out the 10-second window between the two pings (sleep 12).
+
+Viva points
+
+- Signature/threshold IDS: matches traffic against rules; detection_filter is what makes it count over a time window rather than alert on every packet.
+- IDS vs IPS: an IDS alerts; an IPS also blocks.
+- Why verify in Wireshark? Snort says “something matched”; Wireshark shows the actual packets so you can confirm it wasn’t a false positive — and the conclusion is that detection still needs human investigation.

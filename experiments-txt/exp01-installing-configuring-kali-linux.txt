@@ -1,0 +1,39 @@
+Experiment 1 — Installing & configuring Kali Linux
+
+
+
+Goal: Stand up Kali as a VM — the base platform for every later experiment.
+
+Steps
+
+1. Download the 64-bit Kali Installer ISO from kali.org. Verify the SHA256 against the site’s published value — this proves the download wasn’t tampered with.
+2. Create the VM in VirtualBox → New: Type Linux, Version Debian (64-bit). Assign 2 GB+ RAM, 40 GB dynamic VDI, 2 CPU cores.
+3. Attach the ISO under Settings → Storage → empty optical drive.
+4. Set the network to NAT (for internet) or Host-Only (for an isolated lab).
+5. Boot → Graphical Install. Set language, hostname (kali), and a strong password for a non-root user.
+6. Partition: “Guided – use entire disk” → “All files in one partition.”
+7. Keep the default Xfce desktop + top10 tools. Install GRUB to /dev/sda.
+8. Detach the ISO when prompted, then reboot.
+
+First-boot configuration
+
+sudo apt update && sudo apt upgrade -y && sudo apt full-upgrade -y
+sudo apt install -y virtualbox-guest-utils   # or open-vm-tools-desktop on VMware
+
+Then take a snapshot named Clean-Install.
+
+Verify (put this output in your record)
+
+lsb_release -a      # Kali version
+uname -r            # kernel version
+ip a                # assigned IP
+
+Fixes
+
+- No internet in the VM: confirm the adapter is NAT, not an empty Host-Only, for the update step.
+- Tiny screen / no clipboard: Guest Additions didn’t install — rerun the guest-utils line and reboot.
+
+Viva points
+
+- Kali is Debian-based, maintained by Offensive Security, pre-loaded with pentest tools.
+- Why a VM? Isolation, snapshots before risky work, and a lab network kept off your home network.

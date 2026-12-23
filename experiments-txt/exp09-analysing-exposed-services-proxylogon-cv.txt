@@ -1,0 +1,48 @@
+Experiment 9 — Analysing exposed services (ProxyLogon / CVE-2021-26855)
+
+
+
+Goal: Use Shodan’s vulnerability filter to find Exchange servers exposed to ProxyLogon, read their metadata, and assess the impact. This is pure OSINT analysis — no exploitation.
+
+Method
+
+1. Shodan search:
+
+   vuln:CVE-2021-26855
+
+   (vuln: filtering needs a member/academic account.)
+2. Narrow with filters for product, port, organisation.
+3. Export results for analysis. In the lab this returned ~2,300 flagged devices worldwide.
+
+What the metadata tells you (for one host)
+
+For a flagged host, read the banner and host view:
+
+- Product/version: e.g. Microsoft Exchange, unpatched.
+- Open ports: 25/110/143/443/465/587/993/995 — a full mail stack exposed.
+- TLS certificate: often leaks the organisation name (recon value).
+- Associated CVEs: the full ProxyLogon chain (26855, 26857, 26858, 27065, plus 31206/31207/34473/34523).
+
+Impact if exploited (the exam answer)
+
+ProxyLogon chains server-side request forgery with file write to give:
+
+- Auth bypass → read any mailbox without credentials.
+- Remote code execution by writing a web shell (e.g. shell.aspx).
+- Full server compromise, mass data exfiltration, and lateral movement into Active Directory.
+- Persistent backdoors that survive patching, plus regulatory exposure (GDPR/HIPAA/PCI-DSS).
+
+> Real-world: HAFNIUM used this chain in March 2021 to compromise thousands of organisations.
+
+Recommendations
+
+- Patch immediately (Microsoft’s updates for the whole chain).
+- Don’t expose Exchange directly — put it behind a reverse proxy / WAF.
+- Enforce MFA; hunt for web shells (shell.aspx, default.aspx in Exchange virtual dirs).
+- Use Shodan alerts to watch your own exposed footprint; if breached, assume full compromise and reset credentials/keys.
+
+Viva points
+
+- Why a CVE chain? A single CVE often isn’t enough; ProxyLogon needs several steps combined for RCE.
+- Shodan’s role: it shows attackers (and defenders) what’s exposed — which is why monitoring your own exposure matters.
+- Compare with Experiment 3: that scanned a host you control; this searches a global index — same severity thinking, different reconnaissance scope.

@@ -1,0 +1,27 @@
+Cyber Security Lab — Experiment Guide
+
+Cyber Security Lab (23IC5PCCSY) — all 13 experiments
+
+How to use this guide
+
+This is a companion to your 13-experiment Cyber Security lab record (course 23IC5PCCSY). For each experiment it gives you: what it proves, the exact setup and commands, what you should see, common fixes when it breaks, and the viva points examiners ask. Every attack here is run against your own isolated lab VMs or 127.0.0.1 — that isolation is the whole point and is also the correct answer whenever you’re asked “is this legal?”
+
+The one lab setup everything shares
+
+Most experiments assume the same base. Build it once:
+
+- Hypervisor: VirtualBox (or VMware). Give Kali 2–4 GB RAM, 2 cores, 40 GB disk.
+- Two VMs on an isolated network: a Kali attacker and a target (another Kali/Ubuntu, Metasploitable2, or Windows XP for Exp 4). Set both adapters to the same NAT Network or Host-Only — never Bridged. This keeps lab traffic off your real network.
+- Snapshot after a clean install so you can roll back after risky experiments.
+
+Three commands you’ll reuse constantly
+
+ip a                 # find a VM's IP address (look for eth0)
+ping -c 3 <target>   # confirm two VMs can reach each other
+sudo <tool>          # almost every security tool needs root
+
+Golden rules for the record / viva
+
+1. State the isolated lab network in every write-up — it’s what makes the work lawful.
+2. Know the defence for every attack, not just the attack. Marks live there.
+3. If a capture looks empty, you’re almost always sniffing the wrong interface (lo vs eth0).

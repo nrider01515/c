@@ -1,0 +1,65 @@
+Experiment 2 — Firewall with iptables
+
+
+
+Goal: Enforce a network policy on a Linux host: default-deny inbound, explicit allows, rate-limiting, then prove it from an attacker VM.
+
+Concept in one line
+
+iptables configures the kernel’s Netfilter rules. The filter table has three chains: INPUT (traffic to this host), OUTPUT (from it), FORWARD (routed through). Rules are read top-to-bottom; first match wins, so put specific rules before general ones and a default DROP at the end.
+
+Build the ruleset (on the target/firewall VM)
+
+# Start clean (lab only)
+sudo iptables -F; sudo iptables -X
+
+# Default-deny inbound, allow outbound
+sudo iptables -P INPUT DROP
+sudo iptables -P FORWARD DROP
+sudo iptables -P OUTPUT ACCEPT
+
+# Essentials
+sudo iptables -A INPUT -i lo -j ACCEPT
+sudo iptables -A INPUT -m state --state ESTABLISHED,RELATED -j ACCEPT
+
+# Allowed services
+sudo iptables -A INPUT -p tcp -s 192.168.56.0/24 --dport 22 -j ACCEPT   # SSH from lab subnet only
+sudo iptables -A INPUT -p tcp --dport 80 -j ACCEPT                       # HTTP from anywhere
+
+# Rate-limit ping and new TCP connections (anti-flood / anti-scan)
+sudo iptables -A INPUT -p icmp --icmp-type echo-request -m limit --limit 1/s -j ACCEPT
+sudo iptables -A INPUT -p tcp --syn -m limit --limit 5/s --limit-burst 10 -j ACCEPT
+sudo iptables -A INPUT -p tcp --syn -j DROP
+
+# Block a known attacker, and log drops
+sudo iptables -I INPUT -s <attacker_ip> -j DROP
+sudo iptables -A INPUT -j LOG --log-prefix "IPTABLES-DROP: " --log-level 4
+
+Verify: sudo iptables -L -n -v --line-numbers
+
+Test from the attacker VM
+
+ping <target>              # allowed, but rate-limited
+nmap -sS <target>          # SYN scan — mostly filtered/dropped
+nc -zv <target> 23         # blocked port — refused / times out
+
+Back on the target, re-run iptables -L -n -v and watch the packet counters climb on the DROP rules; sudo dmesg | grep IPTABLES-DROP shows the logged packets.
+
+Observation table (fill with Observed = Expected)
+
+| Test from attacker | Rule that applies | Expected |
+| ICMP ping | rate-limited ICMP | Allowed (throttled) |
+| nmap -sS | SYN limit / default DROP | Mostly filtered |
+| Connect to port 23 | default INPUT DROP | Refused / timeout |
+| SSH from outside subnet | source-restricted allow | Dropped |
+| HTTP to port 80 | explicit ACCEPT | Allowed |
+
+Fixes
+
+- Locked yourself out of SSH: you set DROP before the SSH allow, or from the wrong subnet. Use the VM console to flush (iptables -F) and re-order.
+- Rules gone after reboot: sudo apt install -y iptables-persistent && sudo netfilter-persistent save.
+
+Viva points
+
+- DROP vs REJECT: DROP is silent (attacker waits/times out); REJECT sends an error back. Default-deny uses DROP so you reveal nothing.
+- Why rate-limit SYNs? To blunt SYN floods and aggressive port scans without blocking legitimate bursts.

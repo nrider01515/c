@@ -1,0 +1,64 @@
+Experiment 13 — APT network forensics & timeline reconstruction
+
+
+
+Goal: Capture a simulated four-stage APT inside one Kali VM and rebuild its forensic timeline — Reconnaissance → Initial Access → Command & Control → Exfiltration — using tcpdump, Wireshark/TShark, NetworkMiner and Snort++. Everything targets 127.0.0.1:8080, so it’s fully contained.
+
+The four stages map to a kill chain
+
+Separating the stages by 5–15 seconds makes them form distinct time clusters you can correlate across the packet timeline and the IDS alerts.
+
+Procedure
+
+1. Recon the lab subnet and (optionally) probe a candidate host:
+
+   ip -brief addr
+   mkdir -p ~/apt_lab && cd ~/apt_lab
+   nmap -sn 192.168.56.0/24          # find live hosts
+2. Deploy a local target + start capture:
+
+   sudo tcpdump -i any -s 0 -w apt_capture.pcap -v        # Terminal 1
+   mkdir -p ~/apt_lab/webroot && cd ~/apt_lab/webroot
+   echo "<h1>Lab Target</h1>" > index.php
+   python3 -m http.server 8080 &                          # Terminal 2
+3. Run the four stages against 127.0.0.1:8080, then stop the server and tcpdump:
+
+   # 1 Reconnaissance
+   nmap -sS -sV -Pn -p 22,80,443,8080 127.0.0.1
+   # 2 Initial Access (SQLi probe)
+   curl -A "Mozilla/5.0 (APT-Sim)" "http://127.0.0.1:8080/index.php?id=1%27%20OR%20%271%27=%271"
+   # 3 C2 beaconing (every 5 s)
+   for i in {1..6}; do curl -s "http://127.0.0.1:8080/beacon?host=compromised-01&id=$i" >/dev/null; sleep 5; done
+   # 4 Exfiltration
+   echo "CONFIDENTIAL_LAB_DATA_12345" > /tmp/exfil_test.txt
+   curl -X POST -F "file=@/tmp/exfil_test.txt" http://127.0.0.1:8080/upload
+   pkill -f "http.server 8080"
+4. Reconstruct the timeline with TShark and open the capture in Wireshark:
+
+   tshark -r apt_capture.pcap -Y "http.request" -t ad -T fields \
+     -e frame.time -e ip.src -e ip.dst -e http.request.method \
+     -e http.request.uri -e http.user_agent
+5. Carve artifacts with NetworkMiner 3.2 (via Mono) — it extracts hosts, files, sessions and parameters.
+6. IDS verification with Snort++ needs two fixes for loopback captures: convert LINUX_SLL2 frames to Ethernet (a short Scapy script), and run with -k none to disable TCP-checksum validation (loopback offloading makes checksums look “bad”). Then one rule per stage (SIDs 1000001–1000004) produces the chronological alerts.
+
+The reconstructed timeline (the deliverable)
+
+| Time (-0500) | Stage (MITRE) | Activity & evidence |
+| 04:06:38–45 | Reconnaissance (T1046) | Nmap SYN/version scan + NSE HTTP probes; Snort SID 1000001 |
+| 04:07:00 | Initial Access (T1190) | SQLi probe GET /index.php?id=1' OR '1'='1, UA Mozilla/5.0 (APT-Sim); SID 1000002 |
+| 04:07:21–41 | Command & Control (T1071.001) | 5 periodic GET /beacon?host=compromised-01 (~5 s) via curl; SID 1000003 |
+| 04:07:51 | Exfiltration (T1048) | POST /upload of exfil_test.txt (CONFIDENTIAL_LAB_DATA_12345); SID 1000004 |
+
+Indicators of compromise: the Mozilla/5.0 (APT-Sim) User-Agent, the URL-encoded SQLi parameter, fixed 5-second /beacon polling, and the POST /upload exfiltration.
+
+Fixes
+
+- Snort halts: No codec found for data link type 276 — that’s LINUX_SLL2; run the Scapy conversion to Ethernet first.
+- Snort sees traffic but barely alerts (bad_tcp4_checksum) — add -k none for loopback captures.
+- Target 192.168.56.100 refuses everything — it’s the VirtualBox DHCP address, not a real service; that’s why you deploy a local target instead.
+
+Viva points
+
+- What makes it an APT (vs a smash-and-grab): multi-stage, stealthy, maintains C2, exfiltrates — reconnaissance through exfiltration.
+- Why four tools? tcpdump captures everything, TShark scripts the timeline, Wireshark gives packet detail, NetworkMiner carves files/hosts, Snort++ independently confirms each stage — corroboration.
+- Defences: WAF + parameterised queries (SQLi), IDS/SIEM rules for fixed-interval beaconing and odd User-Agents, egress restrictions on non-standard ports (8080).

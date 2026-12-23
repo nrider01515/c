@@ -1,0 +1,53 @@
+Experiment 8 — Shodan IoT scanning automation
+
+
+
+Goal: Use Shodan + its Python API to find internet-facing IoT devices, pull open ports and known CVEs, assign a risk level, suggest fixes, and export CSV reports. You query Shodan’s index — you don’t touch the devices.
+
+Setup
+
+1. Register at shodan.io (a college email gives an Academic membership with filters like port: and country:).
+2. Copy your API key from account.shodan.io.
+3. Install the library (Kali blocks system-wide pip):
+
+   sudo apt install python3-shodan
+   python3 -c "import shodan; print('ok')"
+
+Basic searches (website)
+
+- default password — banners mentioning default creds.
+- os:"windows xp" — legacy OS still exposed.
+
+The automated scanner (iot_scanner.py)
+
+The script’s logic, which you should be able to explain:
+
+- search_devices() / lookup_host() — query Shodan (search needs a member account; single-host --host works on free).
+- risk_level(port, vulns) — HIGH if any CVE or a dangerous port (23 Telnet, 445 SMB, 3389 RDP, 502 Modbus, 47808 BACnet); MEDIUM for other risky ports; else LOW.
+- get_recommendations() — maps each risky port to advice (disable Telnet → use SSH, etc.) and flags default-credential banners.
+- export_csv() / print_summary() — writes a report and counts HIGH/MEDIUM/LOW.
+
+Run it:
+
+python3 iot_scanner.py "port:23 country:IN"      # Telnet devices
+python3 iot_scanner.py "apache country:IN"       # Apache servers
+python3 iot_scanner.py --host 8.8.8.8            # single host (free account)
+
+> Replace SHODAN_API_KEY with your key in the script. Don’t commit your key to any shared repo.
+
+Typical results (from the lab)
+
+- Telnet query: 100 services, all HIGH (Telnet is unencrypted, a Mirai-botnet target).
+- Apache query: mix of HIGH/MEDIUM/LOW; one host had 163 known CVEs (badly outdated).
+
+Fixes
+
+- Error: Membership required: search filters need a member/academic account — use --host on a free key, or upgrade.
+- No vulns field: Shodan only lists CVEs it has mapped; absence ≠ safe.
+- pip install shodan fails on Kali: use sudo apt install python3-shodan instead.
+
+Viva points
+
+- Shodan indexes service banners of internet-connected hosts — it’s reconnaissance, not exploitation.
+- Why Telnet is auto-HIGH: clear-text credentials + default passwords = trivial takeover.
+- Defences: disable Telnet (use SSH keys), change default creds, patch firmware, close/segment management ports behind a firewall/VLAN.

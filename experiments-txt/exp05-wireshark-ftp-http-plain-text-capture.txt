@@ -1,0 +1,57 @@
+Experiment 5 — Wireshark: FTP & HTTP plain-text capture
+
+
+
+Goal: Prove with a packet capture that FTP and HTTP send credentials in clear text, so you can argue for SFTP/FTPS and HTTPS.
+
+Key idea
+
+Wireshark captures packets on an interface and lets you filter them. If traffic isn’t encrypted, usernames and passwords are readable. Watch the right interface: lo = same-machine (localhost) traffic; eth0 = traffic to the network.
+
+Part I — FTP, captured on lo
+
+sudo apt-get install vsftpd
+sudo nano /etc/vsftpd.conf      # uncomment write_enable=YES
+sudo service vsftpd restart
+sudo adduser ftpuser1
+sudo service vsftpd status      # should be active (running)
+echo "hello secret data" > xyz.txt
+sudo wireshark -i lo -k         # start capture BEFORE logging in
+
+Then in another terminal:
+
+ftp localhost
+ftp> user ftpuser1
+ftp> put xyz.txt
+ftp> bye
+
+In Wireshark, find the USER and PASS commands — the password is in plain text, and the uploaded file contents too.
+
+Part II — HTTP POST, captured on eth0
+
+ip a                             # note eth0 IP
+sudo wireshark -i eth0 -k
+# display filter:
+http.request.method == "POST"
+
+Open http://testaspnet.vulnweb.com/login.aspx in Firefox (shows Not Secure). Enter any username/password, click Login, stop the capture. Select the POST /login.aspx packet → expand HTML Form URL Encoded to see the credentials, or right-click → Follow → HTTP Stream for the full request.
+
+Useful FTP reply codes (for the write-up)
+
+| Code | Meaning |
+| 220 | Server ready |
+| 331 | Username OK, need password |
+| 230 | Login successful |
+| 530 | Login incorrect |
+| 226 | Transfer complete |
+
+Fixes
+
+- Capture is empty: wrong interface. FTP-to-localhost shows on lo, not eth0.
+- No POST appears: the site must be HTTP (not HTTPS) and you must start the capture before submitting.
+- Wireshark won’t run as your user: add yourself to the wireshark group or run with sudo.
+
+Viva points
+
+- FTP uses port 21 for commands; HTTP uses port 80. Neither encrypts — HTTPS uses TLS to protect the same POST.
+- Sniffing only works if the attacker can see the traffic (same segment, span port, or MITM) — hence encryption is the real fix, not hiding the network.

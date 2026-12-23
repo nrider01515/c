@@ -1,0 +1,44 @@
+Experiment 10 — Slowloris + TCP connection monitoring
+
+
+
+Goal: Same Slowloris attack as Experiment 6, but this time you measure it — watch TCP connections pile up and correlate them with Apache’s config and response time. This is the “with evidence” version.
+
+Setup
+
+- A test server running Apache and a client on the same lab network (or all on 127.0.0.1).
+- Slowloris or SlowHTTPTest; monitoring with ss / netstat, optionally Wireshark/tcpdump.
+
+Steps
+
+1. Start Apache; confirm the page loads from the client (browser or curl); note the server IP.
+2. Baseline the connections and the relevant Apache settings:
+
+   ss -tn
+   netstat -an | grep :80
+   apache2ctl -M                     # see the loaded MPM
+   # in /etc/apache2/: Timeout, KeepAliveTimeout, MaxRequestWorkers (150), RequestReadTimeout
+3. From the client, launch the slow client / Slowloris — many connections sending headers slowly, never the final blank line.
+4. While it runs, sample the server state and count ESTABLISHED connections on port 80; try loading the page from another client and note the delay. A small monitor.sh logging timestamp / established-count / HTTP status / response-time into results.csv makes a clean graph.
+5. Optionally capture with Wireshark/tcpdump to see the handshakes and incomplete requests.
+6. Stop the tool; re-check connections and confirm Apache responds normally.
+
+What the evidence shows
+
+- A large number of long-lived ESTABLISHED connections from a single client — the signature of Slowloris.
+- results.csv: established-connection count spikes and response time climbs during the attack, then recovers.
+
+Precautions (put these in the record)
+
+- Run only on a lab test server, never a public/unauthorised one.
+- Record the config before changing anything; stop the tool after observing and confirm recovery.
+
+Fixes
+
+- Connections don’t accumulate: your Apache may use the event MPM, which handles idle connections better — switch to prefork/worker or lower MaxRequestWorkers to make it visible.
+- ss shows nothing on :80: confirm Apache is actually listening (ss -ltn).
+
+Viva points
+
+- Why Apache is vulnerable: in prefork/worker MPMs each connection ties up a process/thread; hold enough open and the pool starves.
+- Key settings to tune: Timeout, KeepAliveTimeout, MaxRequestWorkers, and mod_reqtimeout to drop slow senders; per-IP limits and a reverse proxy finish the job.

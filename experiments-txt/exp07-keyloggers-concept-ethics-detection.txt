@@ -1,0 +1,47 @@
+Experiment 7 — Keyloggers: concept, ethics & detection
+
+
+
+Goal: Understand how keylogging works, its legal/ethical weight, and how to detect and defend against it. Your lab keeps this conceptual — the demo is a visible tkinter window that timestamps keys typed into its own window, not a covert capture tool. Keep it that way; this guide does too.
+
+Conceptual architecture
+
+A software keylogger has these logical parts:
+
+- Input hook / listener — registers with the OS to receive key events (a keyboard-hook API on Windows, an X11 input listener on Linux).
+- Event handler — maps each event to a readable character/key name.
+- Buffer / logger — holds keys in memory, periodically flushes to storage.
+- Storage / exfiltration — writes a log and/or sends it out.
+- Persistence / stealth — in malicious tools only; legitimate monitoring runs visibly, with consent.
+
+Pseudocode (control flow only)
+
+START
+  initialize empty buffer
+  register a key-event listener with the OS
+  ON key_event(key):
+    append readable form of key to buffer
+    IF buffer full OR timer elapsed:
+      write buffer to log; clear buffer
+  ON exit: flush remaining buffer
+END
+
+This deliberately omits the OS hook implementation, stealth/persistence, and exfiltration — the parts that turn a monitoring concept into malware.
+
+The safe lab demo
+
+Write a small tkinter app (kl.py) with a window, a label, and a log widget. Bind key-press events on that window and append each key with a timestamp into the on-screen log. It records only what’s typed into its own visible window — which is why it’s an educational demo, not a keylogger.
+
+Detection exercise (do this on your own VM)
+
+- List running processes and startup/autostart entries; look for unexpected monitors.
+- Note that AV/EDR flags unsigned keylogging code as malicious regardless of stated intent — observe any alert.
+
+Ethics & law
+
+- Dual-use: the same hook powers parental controls and accessibility tools (with consent/disclosure) and stalkerware/credential theft.
+- Capturing another person’s keystrokes without consent is illegal in most jurisdictions.
+
+Viva points
+
+- Defences are layered: up-to-date AV/EDR, least privilege, MFA (so a stolen password alone is useless), on-screen keyboards for sensitive entry, and user awareness — no single control is enough.
